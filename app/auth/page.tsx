@@ -65,12 +65,14 @@ export default function AuthPage() {
     [isLogin],
   );
 
-  useEffect(() => {
+  const changeView = (nextView: ViewMode) => {
+    if (nextView === view) return;
+    setView(nextView);
     setLoginError(null);
     setRegisterError(null);
     setLoginValidation(false);
     setRegisterValidation(false);
-  }, [view]);
+  };
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
@@ -189,7 +191,7 @@ export default function AuthPage() {
             <div className="flex items-center gap-2 rounded-full border border-slate-200/70 bg-white/80 p-1 shadow-sm">
               <button
                 type="button"
-                onClick={() => setView("login")}
+                onClick={() => changeView("login")}
                 className={`rounded-full px-5 py-2 text-sm font-semibold transition ${
                   isLogin
                     ? "bg-[var(--color-primary)] text-white shadow-sm"
@@ -200,7 +202,7 @@ export default function AuthPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setView("register")}
+                onClick={() => changeView("register")}
                 className={`rounded-full px-5 py-2 text-sm font-semibold transition ${
                   !isLogin
                     ? "bg-[var(--color-secondary)] text-white shadow-sm"

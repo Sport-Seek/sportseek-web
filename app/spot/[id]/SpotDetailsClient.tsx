@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import React, { useEffect, useState } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { toDisplayDate } from "@/app/lib/spotLogic";
 import { favoritesService } from "@/app/services";
@@ -21,18 +21,19 @@ interface SpotDetailsClientProps {
   };
 }
 
+// Hydration uses the server snapshot first, then the client snapshot.
+const subscribeToHydration = () => () => {};
+const getHydrationSnapshot = () => true;
+const getServerHydrationSnapshot = () => false;
+
 export default function SpotDetailsClient({ spot, catalog }: SpotDetailsClientProps) {
   const sport = catalog.sports.find((s) => s.id === spot.sportId);
   const updatedAt = toDisplayDate(spot.updatedAt || spot.createdAt);
   const { isAuthenticated, accessToken, loading: authLoading } = useAuth();
 
-  const [isMounted, setIsMounted] = useState(false);
+  const isMounted = useSyncExternalStore(subscribeToHydration, getHydrationSnapshot, getServerHydrationSnapshot);
   const [favoritePending, setFavoritePending] = useState(false);
   const [favoriteSaved, setFavoriteSaved] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
 
   const deepLinkUrl = `sportseek://spot/${spot.id}`;
   const spotName = spot.name || spot.city || "Localisation inconnue";

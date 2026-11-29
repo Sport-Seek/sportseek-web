@@ -363,6 +363,18 @@ export default function MapboxMap({
   const photoTrackRef = useRef<HTMLDivElement | null>(null);
   const photoRafRef = useRef<number | null>(null);
   const [activePhoto, setActivePhoto] = useState(0);
+  const [previousSelectedSpot, setPreviousSelectedSpot] = useState<Spot | null>(null);
+
+  // Reconcile local selection before rendering, rather than committing a stale modal.
+  if (selectedSpot && !spots.some((spot) => spot.id === selectedSpot.id)) {
+    setSelectedSpot(null);
+    setSpotModalOpen(false);
+    setPreviousSelectedSpot(null);
+    setActivePhoto(0);
+  } else if (selectedSpot !== previousSelectedSpot) {
+    setPreviousSelectedSpot(selectedSpot);
+    setActivePhoto(0);
+  }
 
   const sportIndex = useMemo(
     () => Object.fromEntries(sports.map((sport) => [sport.id, sport])),
@@ -1170,17 +1182,6 @@ export default function MapboxMap({
   }, [spots]);
 
   useEffect(() => {
-    if (!selectedSpot) return;
-    if (spots.some((spot) => spot.id === selectedSpot.id)) return;
-    setSelectedSpot(null);
-    setSpotModalOpen(false);
-  }, [spots, selectedSpot]);
-
-  useEffect(() => {
-    setActivePhoto(0);
-  }, [selectedSpot]);
-
-  useEffect(() => {
     if (!spotModalOpen) return;
 
     const { body } = document;
@@ -1345,7 +1346,9 @@ export default function MapboxMap({
   const recenterFromSearchResult = useCallback((candidate: GeocodingCandidate) => {
     const map = mapRef.current;
     if (!map) return;
-    selectedSearchResultQueryRef.current = candidate.label;
+    geocodingAbortRef.current?.abort();
+    setSearchLoading(false);
+    selectedSearchResultQueryRef.current = candidate.label.trim();
     map.easeTo({
       center: [candidate.longitude, candidate.latitude],
       zoom: 13.5,
@@ -1360,42 +1363,38 @@ export default function MapboxMap({
     event.preventDefault();
   };
 
-  const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const updateSearchQuery = (value: string) => {
+    geocodingAbortRef.current?.abort();
     selectedSearchResultQueryRef.current = null;
-    setSearchQuery(event.target.value);
+    setSearchQuery(value);
+    setSearchLoading(false);
+    setSearchResults([]);
+
+    const normalized = value.trim();
+    if (normalized.includes("<") || normalized.includes(">")) {
+      setSearchError("Saisie invalide. Utilise une ville, un code postal ou une adresse.");
+    } else if (normalized && normalized.length < MIN_QUERY_LENGTH) {
+      setSearchError(`Saisis au moins ${MIN_QUERY_LENGTH} caractères pour lancer la recherche.`);
+    } else {
+      setSearchError(null);
+    }
+  };
+
+  const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    updateSearchQuery(event.target.value);
   };
 
   useEffect(() => {
     const normalized = searchQuery.trim();
-
-    if (selectedSearchResultQueryRef.current === normalized) {
-      setSearchError(null);
-      setSearchResults([]);
+    if (selectedSearchResultQueryRef.current === normalized ||
+        normalized.length < MIN_QUERY_LENGTH || normalized.includes("<") || normalized.includes(">")) {
       return;
     }
 
-    if (!normalized) {
-      setSearchError(null);
-      setSearchResults([]);
-      return;
-    }
-
-    if (normalized.includes("<") || normalized.includes(">")) {
-      setSearchError("Saisie invalide. Utilise une ville, un code postal ou une adresse.");
-      setSearchResults([]);
-      return;
-    }
-
-    if (normalized.length < MIN_QUERY_LENGTH) {
-      setSearchError(`Saisis au moins ${MIN_QUERY_LENGTH} caractères pour lancer la recherche.`);
-      setSearchResults([]);
-      return;
-    }
-
+    const controller = new AbortController();
+    geocodingAbortRef.current = controller;
     const timeoutId = setTimeout(async () => {
-      geocodingAbortRef.current?.abort();
-      const controller = new AbortController();
-      geocodingAbortRef.current = controller;
+      if (controller.signal.aborted) return;
 
       setSearchLoading(true);
       setSearchError(null);
@@ -1410,7 +1409,7 @@ export default function MapboxMap({
           setSearchError("Aucun résultat. Essaie une autre ville, un code postal ou une adresse.");
         }
       } catch (error) {
-        if ((error as Error).name === "AbortError") return;
+        if (controller.signal.aborted || (error as Error).name === "AbortError") return;
         setSearchResults([]);
         if (error instanceof GeocodingSearchError) {
           setSearchError(GEOCODING_ERROR_MESSAGES[error.code] ?? GEOCODING_ERROR_MESSAGES.ADDRESS_SEARCH_UNKNOWN);
@@ -1426,9 +1425,8 @@ export default function MapboxMap({
 
     return () => {
       clearTimeout(timeoutId);
-      // We don't abort the fetch on unmount of this effect because it might be just
-      // the searchQuery changing, and we DO abort it before making a new fetch.
-      // But we can abort it if the component unmounts.
+      controller.abort();
+      if (geocodingAbortRef.current === controller) geocodingAbortRef.current = null;
     };
   }, [searchQuery]);
 
@@ -1484,11 +1482,7 @@ export default function MapboxMap({
               {searchQuery ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    selectedSearchResultQueryRef.current = null;
-                    setSearchQuery("");
-                    setSearchResults([]);
-                  }}
+                  onClick={() => updateSearchQuery("")}
                   className="shrink-0 rounded-full p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
                   aria-label="Effacer la recherche"
                 >
