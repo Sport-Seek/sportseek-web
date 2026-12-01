@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Spot } from "@/app/types/spots";
 import type { Sport } from "@/app/types/sports";
 import CatalogIcon from "@/app/components/CatalogIcon";
@@ -42,15 +42,15 @@ export default function SpotHero({ spot, sport }: SpotHeroProps) {
   const scrollRafRef = useRef<number | null>(null);
   const programmaticScrollTimeoutRef = useRef<number | null>(null);
 
-  const closeLightbox = () => {
+  const closeLightbox = useCallback(() => {
     if (programmaticScrollTimeoutRef.current !== null) {
       window.clearTimeout(programmaticScrollTimeoutRef.current);
       programmaticScrollTimeoutRef.current = null;
     }
     setLightboxOpen(false);
-  };
+  }, []);
 
-  const scrollToPhoto = (index: number, behavior: ScrollBehavior = "smooth") => {
+  const scrollToPhoto = useCallback((index: number, behavior: ScrollBehavior = "smooth") => {
     const track = carouselRef.current;
     if (!track || !photos.length) return;
 
@@ -59,9 +59,9 @@ export default function SpotHero({ spot, sport }: SpotHeroProps) {
       left: track.clientWidth * clampedIndex,
       behavior,
     });
-  };
+  }, [photos]);
 
-  const beginProgrammaticScroll = () => {
+  const beginProgrammaticScroll = useCallback(() => {
     if (programmaticScrollTimeoutRef.current !== null) {
       window.clearTimeout(programmaticScrollTimeoutRef.current);
     }
@@ -69,7 +69,7 @@ export default function SpotHero({ spot, sport }: SpotHeroProps) {
     programmaticScrollTimeoutRef.current = window.setTimeout(() => {
       programmaticScrollTimeoutRef.current = null;
     }, 450);
-  };
+  }, []);
 
   const openLightbox = (index: number) => {
     if (!photos.length) return;
@@ -78,21 +78,21 @@ export default function SpotHero({ spot, sport }: SpotHeroProps) {
     setLightboxOpen(true);
   };
 
-  const goToPreviousPhoto = () => {
+  const goToPreviousPhoto = useCallback(() => {
     if (!photos.length) return;
     const nextIndex = (activePhotoIndex - 1 + photos.length) % photos.length;
     setActivePhotoIndex(nextIndex);
     beginProgrammaticScroll();
     scrollToPhoto(nextIndex);
-  };
+  }, [activePhotoIndex, photos, beginProgrammaticScroll, scrollToPhoto]);
 
-  const goToNextPhoto = () => {
+  const goToNextPhoto = useCallback(() => {
     if (!photos.length) return;
     const nextIndex = (activePhotoIndex + 1) % photos.length;
     setActivePhotoIndex(nextIndex);
     beginProgrammaticScroll();
     scrollToPhoto(nextIndex);
-  };
+  }, [activePhotoIndex, photos, beginProgrammaticScroll, scrollToPhoto]);
 
   useEffect(() => {
     if (!lightboxOpen) return;
@@ -129,7 +129,7 @@ export default function SpotHero({ spot, sport }: SpotHeroProps) {
       document.documentElement.style.overflow = previousHtmlOverflow;
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [activePhotoIndex, lightboxOpen, photos.length]);
+  }, [lightboxOpen, photos.length, closeLightbox, goToPreviousPhoto, goToNextPhoto]);
 
   useEffect(() => {
     if (!lightboxOpen || !photos.length) return;
@@ -141,7 +141,7 @@ export default function SpotHero({ spot, sport }: SpotHeroProps) {
     return () => {
       window.cancelAnimationFrame(frame);
     };
-  }, [activePhotoIndex, lightboxOpen, photos.length]);
+  }, [activePhotoIndex, lightboxOpen, photos.length, scrollToPhoto]);
 
   useEffect(() => {
     const track = carouselRef.current;
