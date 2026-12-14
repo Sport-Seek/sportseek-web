@@ -1,4 +1,5 @@
 import {canonicalOrigin,createReportClient,type Session,type Transport,type WireRequest,type WireResponse,type SubmissionController,type IntentJournal} from './report-client';
+import {parseNotificationPage} from './notification-client';
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const token=/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 const cursor=/^[A-Za-z0-9_-]{1,512}$/;
@@ -19,6 +20,7 @@ export function routePolicy(path:string,method:string){
   const U='[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
   if(method==='POST'&&query===undefined&&['/v1/auth/login','/v1/auth/refresh','/v1/auth/logout','/v1/reports'].includes(base??''))return {auth:base==='/v1/auth/logout'||base==='/v1/reports',body:base!=='/v1/auth/logout',binary:false};
   if(method==='GET'&&base==='/v1/auth/session'&&query===undefined)return {auth:true,body:false,binary:false};
+  if(method==='GET'&&base==='/v1/notifications/me'&&typeof query==='string'&&new RegExp(`^limit=(?:[1-9]|[1-4][0-9]|50)(?:&after=${U})?$`).test(query)&&!query.includes('\n'))return {auth:true,body:false,binary:false};
   if(method==='GET'&&new RegExp(`^/v1/spots/${U}$`).test(base??'')&&query===undefined)return {auth:false,body:false,binary:false};
   if(method==='GET'&&new RegExp(`^/v1/spots/${U}/activity/${U}/photo$`).test(base??'')&&query===undefined)return {auth:false,body:false,binary:true};
   if(method==='GET'&&new RegExp(`^/v1/spots/${U}/activity$`).test(base??'')&&typeof query==='string'&&new RegExp(`^limit=(?:[1-9]|[1-4][0-9]|50)(?:&after=${U})?$`).test(query))return {auth:false,body:false,binary:false};
@@ -73,6 +75,7 @@ export function createCanonicalHost(options:{origin:string;transport:Transport;n
   async function getDetail(id:string){requireValue(canonicalId(id),'INVALID_SPOT');const r=await call(`/v1/spots/${id}`,'GET');if(r.status===404)return null;requireValue(r.status===200,'DETAIL_UNAVAILABLE');return detail(r.body,id);}
   async function nearby(latitude:number,longitude:number,after:string|null=null){requireValue(number(latitude,-90,90)&&number(longitude,-180,180)&&(after===null||cursor.test(after)),'INVALID_LOCATION');const r=await call(`/v1/spots/nearby?latitude=${latitude}&longitude=${longitude}&radiusMeters=5000&limit=20${after?'&cursor='+after:''}`,'GET');requireValue(r.status===200,'SEARCH_UNAVAILABLE');const body=record(r.body);requireValue(keys(body,['spots','nextCursor'])&&Array.isArray(body.spots)&&body.spots.length<=20&&(body.nextCursor===null||typeof body.nextCursor==='string'&&cursor.test(body.nextCursor)));
     const seen=new Set<string>();const items=(body.spots as unknown[]).map(x=>{const s=record(x),c=record(s.coordinates);requireValue(keys(s,['id','name','coordinates','distanceMeters'])&&keys(c,['latitude','longitude'])&&canonicalId(s.id)&&!seen.has(s.id as string)&&text(s.name,255)&&number(c.latitude,-90,90)&&number(c.longitude,-180,180)&&number(s.distanceMeters,0,5000));seen.add(s.id as string);return Object.freeze({id:s.id as string,name:s.name as string,latitude:c.latitude as number,longitude:c.longitude as number,distanceMeters:s.distanceMeters as number});});return Object.freeze({items:Object.freeze(items),nextCursor:body.nextCursor as string|null});}
-  return Object.freeze({origin,client,getSnapshot:()=>state,subscribe:(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn);};},login,renew,logout,abandonUnconfirmedLogout,intent,getDetail,nearby});
+  async function notifications(after:string|null=null){const session=state.session;requireValue(session&&(after===null||canonicalId(after)),'SESSION_REQUIRED');if(!session)throw Error('SESSION_REQUIRED');const r=await call('/v1/notifications/me?limit=20'+(after?'&after='+after:''),'GET',session.accessToken);requireValue(state.session===session&&r.status===200,'NOTIFICATIONS_UNAVAILABLE');return parseNotificationPage(r.body,20,after);}
+  return Object.freeze({origin,client,getSnapshot:()=>state,subscribe:(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn);};},login,renew,logout,abandonUnconfirmedLogout,intent,getDetail,nearby,notifications});
 }
 export type CanonicalHost=ReturnType<typeof createCanonicalHost>;
