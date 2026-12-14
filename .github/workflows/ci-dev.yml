@@ -30,5 +30,8 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Canonical contract tests
+        run: npm run test:canonical
+
       - name: Build
         run: npm run build
