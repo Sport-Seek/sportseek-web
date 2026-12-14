@@ -1,4 +1,6 @@
 import MapboxMap from "./components/MapboxMap";
+import Link from "next/link";
+import { canonicalConfig } from "./canonical/config";
 
 export default function Home() {
   const mapboxToken = process.env.PUBLIC_TOKEN_MAPBOX;
@@ -14,6 +16,7 @@ export default function Home() {
           <p className="mx-auto mt-6 max-w-2xl text-lg text-slate-600 leading-relaxed">
             La carte collaborative des équipements sportifs publics en France. Un outil pensé pour les sportifs et le bien commun. Trouvez facilement où vous entraîner en extérieur et aidez les autres en partageant vos spots.
           </p>
+          {canonicalConfig() && <Link className="mt-4 inline-block underline" href="/canonical">Consulter les spots du service canonique</Link>}
         </section>
       </div>
 
